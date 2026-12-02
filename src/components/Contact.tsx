@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Phone, 
   Mail, 
@@ -24,36 +24,36 @@ import {
 } from '@vis.gl/react-google-maps';
 import { SCHOOL_INFO } from '../data';
 
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
 
-function CampusMapFallback() {
+function CampusMapEmbedFallback() {
+  const embedSrc = `https://maps.google.com/maps?q=${SCHOOL_INFO.coordinates.lat},${SCHOOL_INFO.coordinates.lng}&hl=id&z=16&output=embed`;
+
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-slate-100 dark:bg-slate-900">
-      <div className="p-3 bg-sky-600 text-white rounded-full shadow-lg shadow-sky-600/20 mb-3">
-        <MapPin className="w-6 h-6" />
-      </div>
-      <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-2.5 rounded-xl shadow-sm max-w-xs">
-        <span className="text-xs font-bold text-slate-900 dark:text-white block">
-          {SCHOOL_INFO.name}
-        </span>
-        <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-1 leading-snug">
-          {SCHOOL_INFO.address}
-        </span>
-        <span className="font-mono text-[10px] text-sky-600 dark:text-sky-400 block mt-1.5">
-          Lat: {SCHOOL_INFO.coordinates.lat} | Lon: {SCHOOL_INFO.coordinates.lng}
-        </span>
-      </div>
-    </div>
+    <iframe
+      title={`Peta Lokasi ${SCHOOL_INFO.name}`}
+      src={embedSrc}
+      className="w-full h-full border-0 block"
+      loading="lazy"
+      referrerPolicy="no-referrer-when-downgrade"
+      allowFullScreen
+    />
   );
 }
 
-function CampusGoogleMapContent() {
+function CampusGoogleMapContent({ onFallback }: { onFallback: () => void }) {
   const status = useApiLoadingStatus();
   const [markerRef, marker] = useAdvancedMarkerRef();
   const [infoOpen, setInfoOpen] = useState(true);
 
+  useEffect(() => {
+    if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
+      onFallback();
+    }
+  }, [status, onFallback]);
+
   if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
-    return <CampusMapFallback />;
+    return <CampusMapEmbedFallback />;
   }
 
   return (
@@ -63,6 +63,7 @@ function CampusGoogleMapContent() {
       mapId="DEMO_MAP_ID"
       gestureHandling="cooperative"
       internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+      className="w-full h-full"
       style={{ width: '100%', height: '100%' }}
     >
       <AdvancedMarker
@@ -119,6 +120,17 @@ export default function Contact() {
   });
   const [formErrors, setFormErrors] = useState<Partial<ContactFormState>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [useEmbedFallback, setUseEmbedFallback] = useState(!GOOGLE_MAPS_API_KEY);
+
+  useEffect(() => {
+    const handleMapFallback = () => setUseEmbedFallback(true);
+    window.addEventListener('gmp-map-fallback', handleMapFallback);
+    window.addEventListener('gmp-quota-exceeded', handleMapFallback);
+    return () => {
+      window.removeEventListener('gmp-map-fallback', handleMapFallback);
+      window.removeEventListener('gmp-quota-exceeded', handleMapFallback);
+    };
+  }, []);
 
   const validateForm = () => {
     const errors: Partial<ContactFormState> = {};
@@ -363,32 +375,34 @@ export default function Contact() {
                 </p>
               </div>
 
-              {/* Google Maps Container with explicit height (CF2) */}
+              {/* Google Maps Container with explicit responsive heights across mobile, tablet, and desktop */}
               <div 
-                className="relative my-6 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 h-[320px] sm:h-[360px] lg:flex-1 lg:min-h-[340px] w-full overflow-hidden"
+                className="relative my-5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 h-[340px] sm:h-[380px] lg:h-[400px] w-full overflow-hidden shrink-0"
                 id="contact-map-canvas"
               >
-                {GOOGLE_MAPS_API_KEY ? (
+                {GOOGLE_MAPS_API_KEY && !useEmbedFallback ? (
                   <APIProvider
                     apiKey={GOOGLE_MAPS_API_KEY}
                     libraries={['marker']}
                     language="id"
                     region="ID"
                   >
-                    <CampusGoogleMapContent />
+                    <CampusGoogleMapContent onFallback={() => setUseEmbedFallback(true)} />
                   </APIProvider>
                 ) : (
-                  <CampusMapFallback />
+                  <CampusMapEmbedFallback />
                 )}
-
-                {/* Map coordinates badge */}
-                <span className="pointer-events-none absolute bottom-3 left-3 z-10 font-mono text-[10px] text-slate-600 dark:text-slate-300 bg-white/90 dark:bg-slate-800/90 px-2.5 py-1 rounded-md border border-slate-200/80 dark:border-slate-700 shadow-sm">
-                  Lat: {SCHOOL_INFO.coordinates.lat} | Lon: {SCHOOL_INFO.coordinates.lng}
-                </span>
               </div>
 
-              {/* External Navigation link */}
+              {/* Coordinates summary + External Navigation link */}
               <div className="space-y-4">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-100 dark:border-slate-700/60">
+                  <span className="font-medium">Titik Koordinat Kampus</span>
+                  <span className="font-mono font-semibold text-sky-600 dark:text-sky-400">
+                    {SCHOOL_INFO.coordinates.lat}, {SCHOOL_INFO.coordinates.lng}
+                  </span>
+                </div>
+
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${SCHOOL_INFO.coordinates.lat},${SCHOOL_INFO.coordinates.lng}`}
                   target="_blank"
